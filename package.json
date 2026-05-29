@@ -1,0 +1,21 @@
+{
+  "name": "insurance-deduction-ocr-ledger",
+  "version": "1.0.0",
+  "description": "医保扣款单 OCR 异议台账生成器 - Python/FastAPI implementation with optional Node.js CLI",
+  "main": "main.py",
+  "scripts": {
+    "start": "python main.py",
+    "web": "python -m web.main"
+  },
+  "keywords": [
+    "medical-insurance",
+    "ocr",
+    "deduction",
+    "ledger",
+    "healthcare"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {},
+  "devDependencies": {}
+}

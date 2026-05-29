@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>医保扣款单 OCR 异议台账生成器</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <style>
+        body { background-color: #f5f5f5; }
+        .container { max-width: 1200px; }
+        .card { margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px 0; margin-bottom: 30px; }
+        .header h1 { font-size: 2rem; margin-bottom: 10px; }
+        .header p { opacity: 0.9; }
+        .upload-zone { border: 2px dashed #ccc; border-radius: 10px; padding: 40px; text-align: center; background: white; cursor: pointer; transition: all 0.3s; }
+        .upload-zone:hover { border-color: #667eea; background: #f8f9ff; }
+        .upload-zone.dragover { border-color: #667eea; background: #f8f9ff; }
+        .progress-step { display: flex; align-items: center; margin-bottom: 15px; }
+        .step-number { width: 30px; height: 30px; border-radius: 50%; background: #667eea; color: white; display: flex; align-items: center; justify-content: center; font-weight: bold; margin-right: 15px; }
+        .step-number.completed { background: #28a745; }
+        .step-number.pending { background: #ccc; }
+        #report-section { display: none; }
+        .stats-card { text-align: center; padding: 20px; }
+        .stats-number { font-size: 2.5rem; font-weight: bold; color: #667eea; }
+        .stats-label { color: #666; margin-top: 5px; }
+        table { font-size: 0.9rem; }
+        .btn-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none; }
+        .btn-primary:hover { background: linear-gradient(135deg, #5a6fd6 0%, #6a4190 100%); }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="container">
+            <h1>🏥 医保扣款单 OCR 异议台账生成器</h1>
+            <p>对纸质/扫描件医保扣款单进行 OCR 识别，与 HIS 结算数据对齐，自动生成异议台账</p>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- 上传区域 -->
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title">📄 上传扣款单图片</h5>
+                        <div class="upload-zone" id="deduction-upload">
+                            <input type="file" id="deduction-file" accept="image/*,.pdf" style="display:none">
+                            <div id="deduction-preview">
+                                <p class="text-muted">点击或拖拽文件到此处上传</p>
+                                <p class="text-muted small">支持 JPG、PNG、PDF 格式</p>
+                            </div>
+                        </div>
+                        <div id="deduction-info" class="mt-3" style="display:none">
+                            <div class="alert alert-success">
+                                <span id="deduction-filename"></span> - <span id="deduction-status">上传成功</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title">📊 上传 HIS 数据</h5>
+                        <div class="upload-zone" id="his-upload">
+                            <input type="file" id="his-file" accept=".csv,.json,.xlsx" style="display:none">
+                            <div id="his-preview">
+                                <p class="text-muted">点击或拖拽文件到此处上传</p>
+                                <p class="text-muted small">支持 CSV、JSON、Excel 格式</p>
+                            </div>
+                        </div>
+                        <div id="his-info" class="mt-3" style="display:none">
+                            <div class="alert alert-success">
+                                <span id="his-filename"></span> - <span id="his-status">上传成功</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 选项 -->
+        <div class="card mt-3">
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="use-llm">
+                            <label class="form-check-label" for="use-llm">
+                                启用 LLM 生成申诉理由（需要 API Key）
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-md-6 text-end">
+                        <button class="btn btn-primary" id="process-btn" disabled>
+                            开始处理
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 进度显示 -->
+        <div class="card mt-3" id="progress-card" style="display:none">
+            <div class="card-body">
+                <h5 class="card-title">处理进度</h5>
+                <div class="progress-step">
+                    <div class="step-number" id="step1">1</div>
+                    <span>图像预处理</span>
+                </div>
+                <div class="progress-step">
+                    <div class="step-number pending" id="step2">2</div>
+                    <span>OCR 文字识别</span>
+                </div>
+                <div class="progress-step">
+                    <div class="step-number pending" id="step3">3</div>
+                    <span>关键字段提取</span>
+                </div>
+                <div class="progress-step">
+                    <div class="step-number pending" id="step4">4</div>
+                    <span>HIS 数据读取与差异对齐</span>
+                </div>
+                <div class="progress-step">
+                    <div class="step-number pending" id="step5">5</div>
+                    <span>申诉评分与台账生成</span>
+                </div>
+                <div class="progress mt-3">
+                    <div class="progress-bar" id="progress-bar" role="progressbar" style="width: 0%"></div>
+                </div>
+                <p class="text-muted mt-2" id="progress-text">准备中...</p>
+            </div>
+        </div>
+
+        <!-- 报告区域 -->
+        <div class="card mt-3" id="report-section">
+            <div class="card-body">
+                <h5 class="card-title">📋 台账报告</h5>
+
+                <!-- 统计卡片 -->
+                <div class="row mt-3">
+                    <div class="col-md-3">
+                        <div class="stats-card">
+                            <div class="stats-number" id="stat-total">0</div>
+                            <div class="stats-label">差异记录总数</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stats-card">
+                            <div class="stats-number" id="stat-high">0</div>
+                            <div class="stats-label">高可行性申诉 (≥70分)</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stats-card">
+                            <div class="stats-number" id="stat-medium">0</div>
+                            <div class="stats-label">中可行性申诉 (40-69分)</div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stats-card">
+                            <div class="stats-number" id="stat-low">0</div>
+                            <div class="stats-label">低可行性申诉 (&lt;40分)</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 图表 -->
+                <div class="row mt-4">
+                    <div class="col-md-6">
+                        <canvas id="score-chart"></canvas>
+                    </div>
+                    <div class="col-md-6">
+                        <canvas id="type-chart"></canvas>
+                    </div>
+                </div>
+
+                <!-- 数据表格 -->
+                <div class="mt-4">
+                    <table class="table table-striped table-hover" id="ledger-table">
+                        <thead>
+                            <tr>
+                                <th>患者ID</th>
+                                <th>患者姓名</th>
+                                <th>扣款项目</th>
+                                <th>扣款金额</th>
+                                <th>HIS金额</th>
+                                <th>差异金额</th>
+                                <th>申诉评分</th>
+                                <th>差异类型</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ledger-tbody">
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- 导出按钮 -->
+                <div class="mt-3 text-end">
+                    <button class="btn btn-success" id="export-csv">导出 CSV</button>
+                    <button class="btn btn-info" id="export-html">导出 HTML 报告</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 文件上传处理
+        let deductionFile = null;
+        let hisFile = null;
+
+        ['deduction', 'his'].forEach(type => {
+            const uploadZone = document.getElementById(`${type}-upload`);
+            const fileInput = document.getElementById(`${type}-file`);
+            const preview = document.getElementById(`${type}-preview`);
+
+            uploadZone.addEventListener('click', () => fileInput.click());
+
+            uploadZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                uploadZone.classList.add('dragover');
+            });
+
+            uploadZone.addEventListener('dragleave', () => {
+                uploadZone.classList.remove('dragover');
+            });
+
+            uploadZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                uploadZone.classList.remove('dragover');
+                const file = e.dataTransfer.files[0];
+                handleFile(type, file);
+            });
+
+            fileInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                handleFile(type, file);
+            });
+        });
+
+        function handleFile(type, file) {
+            if (!file) return;
+
+            if (type === 'deduction') {
+                deductionFile = file;
+                document.getElementById('deduction-filename').textContent = file.name;
+                document.getElementById('deduction-info').style.display = 'block';
+                document.getElementById('deduction-status').textContent = '待处理';
+            } else {
+                hisFile = file;
+                document.getElementById('his-filename').textContent = file.name;
+                document.getElementById('his-info').style.display = 'block';
+                document.getElementById('his-status').textContent = '待处理';
+            }
+
+            checkProcessBtn();
+        }
+
+        function checkProcessBtn() {
+            document.getElementById('process-btn').disabled = !(deductionFile && hisFile);
+        }
+
+        // 处理按钮
+        document.getElementById('process-btn').addEventListener('click', async () => {
+            if (!deductionFile || !hisFile) return;
+
+            const useLlm = document.getElementById('use-llm').checked;
+            const progressCard = document.getElementById('progress-card');
+            progressCard.style.display = 'block';
+
+            const formData = new FormData();
+            formData.append('deduction_file', deductionFile);
+            formData.append('his_file', hisFile);
+            formData.append('use_llm', useLlm);
+
+            try {
+                // 显示进度
+                updateStep(1, 'completed');
+                document.getElementById('progress-text').textContent = '正在上传文件...';
+                document.getElementById('progress-bar').style.width = '20%';
+
+                updateStep(2, 'completed');
+                document.getElementById('progress-text').textContent = '正在处理扣款单...';
+                document.getElementById('progress-bar').style.width = '40%';
+
+                updateStep(3, 'completed');
+                document.getElementById('progress-text').textContent = '正在读取 HIS 数据...';
+                document.getElementById('progress-bar').style.width = '60%';
+
+                updateStep(4, 'completed');
+                document.getElementById('progress-text').textContent = '正在计算申诉评分...';
+                document.getElementById('progress-bar').style.width = '80%';
+
+                const response = await fetch('/api/generate-ledger', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    updateStep(5, 'completed');
+                    document.getElementById('progress-bar').style.width = '100%';
+                    document.getElementById('progress-text').textContent = '处理完成！';
+
+                    // 显示报告
+                    displayReport(result.summary);
+                } else {
+                    alert('处理失败: ' + result.detail);
+                }
+            } catch (error) {
+                alert('处理出错: ' + error.message);
+            }
+        });
+
+        function updateStep(stepNum, status) {
+            const step = document.getElementById(`step${stepNum}`);
+            step.classList.remove('pending', 'completed');
+            step.classList.add(status);
+        }
+
+        function displayReport(summary) {
+            document.getElementById('report-section').style.display = 'block';
+
+            document.getElementById('stat-total').textContent = summary.difference_records;
+            document.getElementById('stat-high').textContent = summary.high_appeal;
+            document.getElementById('stat-medium').textContent = summary.medium_appeal;
+            document.getElementById('stat-low').textContent = summary.low_appeal;
+
+            // 绘制图表
+            const scoreCtx = document.getElementById('score-chart').getContext('2d');
+            new Chart(scoreCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['高 (≥70)', '中 (40-69)', '低 (<40)'],
+                    datasets: [{
+                        label: '申诉评分分布',
+                        data: [summary.high_appeal, summary.medium_appeal, summary.low_appeal],
+                        backgroundColor: ['#28a745', '#ffc107', '#dc3545']
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        // 导出功能
+        document.getElementById('export-csv').addEventListener('click', async () => {
+            const response = await fetch('/api/report/csv');
+            const result = await response.json();
+            if (result.success) {
+                window.open(result.path, '_blank');
+            }
+        });
+
+        document.getElementById('export-html').addEventListener('click', async () => {
+            const response = await fetch('/api/report/html');
+            const result = await response.json();
+            if (result.success) {
+                window.open(result.path, '_blank');
+            }
+        });
+    </script>
+</body>
+</html>

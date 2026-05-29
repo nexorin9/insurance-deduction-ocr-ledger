@@ -1,0 +1,207 @@
+# 模拟医保目录配置
+# 用于规则引擎的医保目录查询和适应证检查
+
+catalog:
+  # 检查项目类
+  "001001":
+    name: "常规心电图检查"
+    category: "检查费"
+    standard_amount: 30.0
+    indication:
+      - "各种心律失常的诊断"
+      - "心肌缺血辅助诊断"
+      - "心脏扩大辅助诊断"
+    restrictions:
+      - "每次检查不超过2次"
+      - "急诊除外"
+
+  "001002":
+    name: "动态心电图检查"
+    category: "检查费"
+    standard_amount: 120.0
+    indication:
+      - "阵发性心律失常"
+      - "不明原因晕厥"
+      - "心肌缺血评估"
+    restrictions:
+      - "需提前预约"
+      - "24小时内不重复"
+
+  # 检验项目类
+  "002001":
+    name: "血常规检查"
+    category: "检验费"
+    standard_amount: 25.0
+    indication:
+      - "常规体检"
+      - "感染辅助诊断"
+      - "贫血辅助诊断"
+    restrictions: []
+
+  "002002":
+    name: "尿常规检查"
+    category: "检验费"
+    standard_amount: 20.0
+    indication:
+      - "常规体检"
+      - "泌尿系统疾病辅助诊断"
+    restrictions: []
+
+  "002003":
+    name: "生化全套检查"
+    category: "检验费"
+    standard_amount: 180.0
+    indication:
+      - "肝功能评估"
+      - "肾功能评估"
+      - "血脂异常"
+      - "常规体检"
+    restrictions:
+      - "每月不超过1次"
+
+  # 影像检查类
+  "003001":
+    name: "普通透视"
+    category: "检查费"
+    standard_amount: 15.0
+    indication:
+      - "骨折初步检查"
+      - "胸部疾病初步筛查"
+    restrictions: []
+
+  "003002":
+    name: "数字化摄影(DR)"
+    category: "检查费"
+    standard_amount: 60.0
+    indication:
+      - "精确诊断需求"
+      - "骨折确诊"
+      - "胸部疾病确诊"
+    restrictions: []
+
+  "003003":
+    name: "CT扫描"
+    category: "检查费"
+    standard_amount: 350.0
+    indication:
+      - "颅脑疾病诊断"
+      - "胸部疾病诊断"
+      - "腹部疾病诊断"
+      - "骨关节疾病诊断"
+    restrictions:
+      - "需临床指征"
+      - "急诊24小时不重复"
+
+  "003004":
+    name: "核磁共振成像"
+    category: "检查费"
+    standard_amount: 600.0
+    indication:
+      - "神经系统疾病诊断"
+      - "关节疾病诊断"
+      - "软组织疾病诊断"
+      - "血管成像"
+    restrictions:
+      - "需临床指征"
+      - "需提前预约"
+      - "禁忌症患者禁用"
+
+  # 诊察费类
+  "004001":
+    name: "普通门诊诊察费"
+    category: "诊察费"
+    standard_amount: 10.0
+    indication:
+      - "普通门诊就诊"
+    restrictions: []
+
+  "004002":
+    name: "专家门诊诊察费"
+    category: "诊察费"
+    standard_amount: 30.0
+    indication:
+      - "专家门诊就诊"
+      - "疑难病例会诊"
+    restrictions:
+      - "需转诊证明"
+
+  # 治疗费类
+  "005001":
+    name: "肌肉注射"
+    category: "治疗费"
+    standard_amount: 5.0
+    indication:
+      - "肌肉注射给药"
+    restrictions: []
+
+  "005002":
+    name: "静脉输液"
+    category: "治疗费"
+    standard_amount: 15.0
+    indication:
+      - "静脉补液"
+      - "静脉给药"
+    restrictions:
+      - "每次不超过3袋"
+      - "连续输液不超过7天"
+
+  "005003":
+    name: "静脉采血"
+    category: "治疗费"
+    standard_amount: 8.0
+    indication:
+      - "静脉血标本采集"
+    restrictions: []
+
+
+# 扣款原因代码映射
+deduction_reason_codes:
+  "A1":
+    description: "项目与医保目录不符"
+    severity: "high"
+  "A2":
+    description: "适应证不符合"
+    severity: "high"
+  "A3":
+    description: "金额超标准"
+    severity: "medium"
+  "A4":
+    description: "项目限定人群不符"
+    severity: "high"
+  "A5":
+    description: "需先申请后使用"
+    severity: "medium"
+  "A6":
+    description: "非急诊使用限制项目"
+    severity: "medium"
+  "A7":
+    description: "超出限定次数"
+    severity: "low"
+  "A8":
+    description: "分解住院"
+    severity: "high"
+
+
+# 申诉评分规则
+appeal_scoring:
+  # 加分项
+  bonus:
+    catalog_match: 30          # 医保目录匹配
+    indication_match: 25       # 适应证符合
+    amount_valid: 20            # 金额在合理范围内
+    documentation_complete: 15  # 文档完整
+    correct_timing: 10          # 时机正确
+
+  # 扣分项
+  deductions:
+    catalog_mismatch: -30      # 目录外项目
+    indication_mismatch: -25    # 适应证不符
+    amount_exceed: -20          # 金额超出标准
+    missing_document: -15       # 缺少必要文档
+    repeated_violation: -10     # 重复违规
+
+  # 申诉级别阈值
+  thresholds:
+    high: 70                    # 高可行性 >= 70
+    medium: 40                   # 中可行性 40-69
+    low: 0                      # 低可行性 < 40

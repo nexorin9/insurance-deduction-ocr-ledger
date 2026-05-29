@@ -1,0 +1,53 @@
+# Environment and virtual environments
+.env
+venv/
+.venv/
+env/
+.env.local
+
+# Node.js
+node_modules/
+
+# Build and distribution
+target/
+dist/
+build/
+coverage/
+.next/
+.nuxt/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info/
+dist/
+
+# Testing
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+
+# Logs
+logs/
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+temp/
+tmp/
+
+# Project internal (these are project outputs, not source)
+data/output/
+data/tmp/
+web/static/dist/
